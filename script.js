@@ -80,11 +80,10 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // 5. Quote request form -> FormSubmit Email, WhatsApp dispatch & Copy summary
+  // 5. Quote request form -> Reliable WhatsApp dispatch, pre-filled Email (mailto) & Copy summary
   const form = document.getElementById("quoteForm");
   const feedback = document.getElementById("formFeedback");
   const sendEmailBtn = document.getElementById("sendEmailBtn");
-  const sendWhatsappBtn = document.getElementById("sendWhatsappBtn");
   const copyBtn = document.getElementById("copySummaryBtn");
 
   function showFeedback(message, type) {
@@ -100,7 +99,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const property = document.getElementById("propertyType")?.value || "";
     const city = (document.getElementById("city")?.value || "").trim();
     const notes = (document.getElementById("notes")?.value || "").trim();
-    const honey = (form?.querySelector('input[name="_honey"]')?.value || "").trim();
 
     if (!name || !phone) {
       return { valid: false, error: "فضلاً أدخل الاسم ورقم الجوال حتى نتمكن من التواصل معك." };
@@ -118,80 +116,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
     return {
       valid: true,
+      subject: `طلب معاينة جديد — ${name} (${service})`,
       text: lines.join("\n"),
-      data: {
-        name,
-        phone,
-        service,
-        property,
-        city: city || "غير محدد",
-        notes: notes || "لا توجد تفاصيل إضافية",
-        _honey: honey,
-      },
     };
   }
 
   if (form) {
-    form.addEventListener("submit", async (e) => {
+    form.addEventListener("submit", (e) => {
       e.preventDefault();
-      const result = composePayload();
-      if (!result.valid) {
-        showFeedback(result.error, "error");
-        return;
-      }
-
-      if (result.data._honey) {
-        showFeedback("تم استلام طلبك بنجاح.", "success");
-        form.reset();
-        return;
-      }
-
-      const defaultLabel = sendEmailBtn ? sendEmailBtn.innerHTML : "";
-      if (sendEmailBtn) {
-        sendEmailBtn.disabled = true;
-        sendEmailBtn.textContent = "جاري الإرسال...";
-      }
-
-      try {
-        const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(BUSINESS_CONFIG.email)}`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-          body: JSON.stringify({
-            "الاسم": result.data.name,
-            "رقم الجوال": result.data.phone,
-            "الخدمة المطلوبة": result.data.service,
-            "نوع الموقع": result.data.property,
-            "المدينة / الحي": result.data.city,
-            "التفاصيل": result.data.notes,
-            _subject: `طلب معاينة جديد — ${result.data.name} (${result.data.service})`,
-            _template: "table",
-            _captcha: "false",
-          }),
-        });
-
-        const payload = await res.json().catch(() => ({}));
-        if (!res.ok || payload.success === "false" || payload.success === false) {
-          throw new Error(payload.message || "Request failed");
-        }
-
-        showFeedback("تم إرسال طلبك بنجاح إلى بريدنا الإلكتروني! سنتواصل معك قريباً.", "success");
-        form.reset();
-      } catch {
-        showFeedback("تعذر الإرسال التلقائي إلى البريد حالياً — يمكنك الضغط على «إرسال عبر واتساب» أو «نسخ ملخص الطلب» للتواصل الفوري.", "error");
-      } finally {
-        if (sendEmailBtn) {
-          sendEmailBtn.disabled = false;
-          sendEmailBtn.innerHTML = defaultLabel;
-        }
-      }
-    });
-  }
-
-  if (sendWhatsappBtn) {
-    sendWhatsappBtn.addEventListener("click", () => {
       const result = composePayload();
       if (!result.valid) {
         showFeedback(result.error, "error");
@@ -200,6 +132,19 @@ document.addEventListener("DOMContentLoaded", () => {
       const waUrl = buildWhatsAppUrl(result.text);
       showFeedback("تم تجهيز طلبك بنجاح! سيتم فتح محادثة واتساب الآن لإرساله مباشرة.", "success");
       window.open(waUrl, "_blank", "noopener,noreferrer");
+    });
+  }
+
+  if (sendEmailBtn) {
+    sendEmailBtn.addEventListener("click", () => {
+      const result = composePayload();
+      if (!result.valid) {
+        showFeedback(result.error, "error");
+        return;
+      }
+      const mailtoUrl = `mailto:${BUSINESS_CONFIG.email}?subject=${encodeURIComponent(result.subject)}&body=${encodeURIComponent(result.text)}`;
+      showFeedback("تم تجهيز الرسالة! سيُفتح تطبيق البريد الإلكتروني لإرسالها مباشرة إلى " + BUSINESS_CONFIG.email, "success");
+      window.location.href = mailtoUrl;
     });
   }
 
@@ -214,7 +159,7 @@ document.addEventListener("DOMContentLoaded", () => {
         await navigator.clipboard.writeText(result.text);
         showFeedback("تم نسخ تفاصيل الطلب إلى الحافظة. يمكنك لصقه وإرساله في أي تطبيق.", "success");
       } catch {
-        showFeedback("تعذر النسخ التلقائي — يمكنك استخدام زر الإرسال عبر البريد أو واتساب.", "error");
+        showFeedback("تعذر النسخ التلقائي — يمكنك استخدام زر الإرسال عبر واتساب أو البريد الإلكتروني.", "error");
       }
     });
   }
